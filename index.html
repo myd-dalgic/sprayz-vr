@@ -1,0 +1,1540 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>SPRAYZ VR — Enhanced</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Share+Tech+Mono&display=swap');
+  *{margin:0;padding:0;box-sizing:border-box;}
+  :root{
+    --neon-orange:#ff6b00;--neon-pink:#ff0080;--neon-purple:#7c00ff;
+    --neon-cyan:#00cfff;--neon-green:#00ff88;
+    --bg:#000005;--panel:#0a0a14;--border:#1e1e2e;
+  }
+  body{background:var(--bg);overflow:hidden;font-family:'Share Tech Mono',monospace;}
+
+  /* ── OVERLAY ── */
+  #overlay{
+    position:fixed;inset:0;z-index:10;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    background:radial-gradient(ellipse at 50% 40%,#0d0030 0%,#000005 70%);
+    overflow:hidden;
+  }
+  /* Animated grid */
+  #overlay::before{
+    content:'';position:absolute;inset:0;
+    background-image:
+      linear-gradient(rgba(0,207,255,.04) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(0,207,255,.04) 1px,transparent 1px);
+    background-size:60px 60px;
+    animation:gridDrift 20s linear infinite;
+    pointer-events:none;
+  }
+  @keyframes gridDrift{0%{transform:translateY(0)}100%{transform:translateY(60px)}}
+
+  .logo-wrap{position:relative;margin-bottom:6px;}
+  #overlay h1{
+    font-family:'Bebas Neue',sans-serif;
+    font-size:clamp(4rem,14vw,9rem);letter-spacing:.1em;
+    background:linear-gradient(135deg,var(--neon-orange),var(--neon-pink),var(--neon-purple),var(--neon-cyan));
+    -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+    filter:drop-shadow(0 0 30px rgba(255,107,0,.4));
+    animation:logoPulse 3s ease-in-out infinite;
+  }
+  @keyframes logoPulse{0%,100%{filter:drop-shadow(0 0 30px rgba(255,107,0,.4))}50%{filter:drop-shadow(0 0 60px rgba(255,0,128,.7))}}
+  .tagline{color:#556;font-size:.75rem;letter-spacing:.3em;margin-bottom:40px;text-transform:uppercase;}
+
+  /* Scene Grid */
+  .scene-grid{
+    display:grid;grid-template-columns:repeat(3,1fr);gap:10px;
+    max-width:500px;padding:0 20px;margin-bottom:36px;
+  }
+  .scene-btn{
+    padding:18px 8px;border:1px solid var(--border);border-radius:10px;
+    background:rgba(255,255,255,.02);color:#fff;font-size:.72rem;
+    letter-spacing:.06em;cursor:pointer;transition:all .25s;
+    font-family:'Share Tech Mono',monospace;text-align:center;
+    position:relative;overflow:hidden;
+  }
+  .scene-btn::after{content:'';position:absolute;inset:0;background:linear-gradient(135deg,transparent,rgba(255,107,0,.06));opacity:0;transition:.25s;}
+  .scene-btn:hover::after,.scene-btn.selected::after{opacity:1;}
+  .scene-btn:hover,.scene-btn.selected{border-color:var(--neon-orange);box-shadow:0 0 16px rgba(255,107,0,.2);transform:translateY(-2px);}
+  .scene-btn .icon{font-size:1.6rem;display:block;margin-bottom:6px;}
+  .scene-btn .sname{display:block;color:#aaa;font-size:.65rem;margin-top:3px;}
+
+  /* Action buttons */
+  .btn-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:center;margin-bottom:14px;}
+  .action-btn{
+    padding:14px 36px;font-size:.95rem;font-weight:bold;letter-spacing:.12em;
+    border:2px solid;border-radius:40px;cursor:pointer;
+    font-family:'Share Tech Mono',monospace;transition:all .3s;
+    background:transparent;
+  }
+  .action-btn.primary{border-color:var(--neon-orange);color:var(--neon-orange);}
+  .action-btn.primary:hover{background:var(--neon-orange);color:#000;box-shadow:0 0 24px rgba(255,107,0,.5);}
+  .action-btn.secondary{border-color:var(--neon-cyan);color:var(--neon-cyan);padding:12px 28px;font-size:.8rem;}
+  .action-btn.secondary:hover{background:rgba(0,207,255,.1);box-shadow:0 0 20px rgba(0,207,255,.3);}
+  .action-btn:disabled{border-color:#333;color:#444;cursor:not-allowed;}
+  #status{font-size:.7rem;color:#445;letter-spacing:.12em;margin-top:8px;}
+
+  /* ── CANVAS ── */
+  #canvas-wrap{display:none;position:fixed;inset:0;}
+  canvas{display:block;width:100%;height:100%;}
+
+  /* ── HUD ── */
+  #hud{
+    position:fixed;bottom:0;left:0;right:0;display:none;
+    padding:12px 16px;
+    background:linear-gradient(to top,rgba(0,0,5,.95),transparent);
+    align-items:center;gap:10px;flex-wrap:wrap;
+  }
+  #color-row{display:flex;gap:5px;align-items:center;flex-wrap:wrap;}
+  .color-dot{
+    width:26px;height:26px;border-radius:50%;border:2px solid transparent;
+    cursor:pointer;transition:all .2s;position:relative;
+  }
+  .color-dot:hover,.color-dot.sel{transform:scale(1.4);border-color:#fff;box-shadow:0 0 8px currentColor;}
+  .tool-row{display:flex;gap:6px;align-items:center;}
+  .tool-btn{
+    padding:5px 10px;border:1px solid #333;border-radius:20px;
+    background:rgba(0,0,0,.6);color:#888;cursor:pointer;font-size:.65rem;
+    font-family:'Share Tech Mono',monospace;transition:all .2s;letter-spacing:.05em;
+  }
+  .tool-btn.active,.tool-btn:hover{border-color:var(--neon-orange);color:var(--neon-orange);}
+  .hbtn{
+    padding:5px 12px;border:1px solid #333;border-radius:20px;
+    background:rgba(0,0,0,.6);color:#888;cursor:pointer;font-size:.65rem;
+    font-family:'Share Tech Mono',monospace;transition:all .2s;
+  }
+  .hbtn:hover{border-color:var(--neon-cyan);color:var(--neon-cyan);}
+  #size-wrap{display:flex;align-items:center;gap:6px;}
+  #size-sl{-webkit-appearance:none;width:70px;height:3px;background:#222;border-radius:2px;}
+  #size-sl::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;border-radius:50%;background:var(--neon-orange);cursor:pointer;}
+
+  /* ── INFO PANEL ── */
+  #info{
+    position:fixed;top:12px;left:50%;transform:translateX(-50%);
+    background:rgba(0,0,5,.8);border:1px solid var(--border);border-radius:8px;
+    padding:8px 16px;font-size:.65rem;color:#446;letter-spacing:.1em;
+    display:none;pointer-events:none;text-align:center;
+  }
+
+  /* ── PARTICLES ── */
+  .particle-overlay{position:fixed;inset:0;pointer-events:none;z-index:5;}
+</style>
+</head>
+<body>
+
+<!-- MENU -->
+<div id="overlay">
+  <div class="logo-wrap">
+    <h1>SPRAYZ</h1>
+  </div>
+  <p class="tagline">Serbest Grafiti · VR · Gerçek Ellerin</p>
+
+  <div class="scene-grid">
+    <button class="scene-btn selected" data-scene="subway">
+      <span class="icon">🚇</span>Metro Vagonu<span class="sname">UNDERGROUND</span>
+    </button>
+    <button class="scene-btn" data-scene="wall">
+      <span class="icon">🧱</span>Boş Duvar<span class="sname">STREET</span>
+    </button>
+    <button class="scene-btn" data-scene="overpass">
+      <span class="icon">🌉</span>Köprü Altı<span class="sname">DARK ALLEY</span>
+    </button>
+    <button class="scene-btn" data-scene="rooftop">
+      <span class="icon">🏙️</span>Çatı / Gece<span class="sname">SKYLINE</span>
+    </button>
+    <button class="scene-btn" data-scene="warehouse">
+      <span class="icon">🏭</span>Depo<span class="sname">INDUSTRIAL</span>
+    </button>
+    <button class="scene-btn" data-scene="beach">
+      <span class="icon">🌊</span>Plaj Duvarı<span class="sname">COASTAL</span>
+    </button>
+  </div>
+
+  <div class="btn-row">
+    <button class="action-btn primary" id="vr-btn">🥽 VR'a Gir</button>
+    <button class="action-btn secondary" id="desktop-btn">🖥 Masaüstü Dene</button>
+  </div>
+  <div id="status">WebXR kontrol ediliyor…</div>
+</div>
+
+<!-- 3D CANVAS -->
+<div id="canvas-wrap"><canvas id="gl-canvas"></canvas></div>
+
+<!-- HUD -->
+<div id="hud">
+  <div id="color-row"></div>
+  <div class="tool-row" id="tool-row"></div>
+  <div id="size-wrap">
+    <span style="font-size:.6rem;color:#555">BOY</span>
+    <input type="range" id="size-sl" min="1" max="10" value="3">
+  </div>
+  <div style="display:flex;gap:6px;margin-left:auto;">
+    <button class="hbtn" id="btn-undo">↩ Geri</button>
+    <button class="hbtn" id="btn-clear">🗑 Temizle</button>
+    <button class="hbtn" id="btn-save">💾 Kaydet</button>
+    <button class="hbtn" id="btn-menu">← Sahne</button>
+  </div>
+</div>
+
+<!-- Info bar -->
+<div id="info">🖱 Sol tık: Sprey | Araç seç: E=Silgi, F=Geniş, D=Damlama</div>
+
+<script type="module">
+// ═══════════════════════════════════════════════════════════════════
+// SPRAYZ VR — Enhanced Single File Edition
+// Three.js r165 | WebXR | Hand Tracking | Neon Graphics
+// ═══════════════════════════════════════════════════════════════════
+
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js';
+import { XRControllerModelFactory } from 'https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/webxr/XRControllerModelFactory.js';
+import { XRHandModelFactory } from 'https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/webxr/XRHandModelFactory.js';
+import { EffectComposer } from 'https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/postprocessing/UnrealBloomPass.js';
+
+// ─── PALETTE ────────────────────────────────────────────────────────
+const PALETTE = [
+  '#ff0000','#ff6b00','#ffcc00','#b5e300','#00e676',
+  '#00cfff','#0088ff','#7c00ff','#ff00c8','#ffffff',
+  '#000000','#ff4444','#a0522d','#00ffaa','#ff66cc','#ff3300'
+];
+
+const TOOLS_LIST = [
+  {id:'spray', label:'SPRAY 🎨'},
+  {id:'fat',   label:'KALIN  🖌'},
+  {id:'drip',  label:'DAMLAMA💧'},
+  {id:'outline',label:'ÇİZGİ ✏'},
+  {id:'eraser',label:'SİLGİ ❌'},
+];
+
+// ─── STATE ──────────────────────────────────────────────────────────
+let renderer, scene, camera, composer;
+let controllers=[], controllerGrips=[], hands=[];
+let spraySystem, ambientAudio;
+let currentScene='subway', isVR=false;
+let particleSystem;
+
+const ctrlState=[
+  {spraying:false,prevPos:new THREE.Vector3(),gripPressed:false,indexPinch:false},
+  {spraying:false,prevPos:new THREE.Vector3(),gripPressed:false,indexPinch:false},
+];
+
+// ─── INIT ────────────────────────────────────────────────────────────
+function init(sceneKey) {
+  currentScene = sceneKey;
+  const canvas = document.getElementById('gl-canvas');
+
+  renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:false, powerPreference:'high-performance'});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.xr.enabled = true;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.2;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.01, 500);
+  camera.position.set(0,1.6,3);
+
+  buildScene(scene, currentScene);
+
+  spraySystem = new SpraySystem(scene, renderer);
+  ambientAudio = new AmbientAudio();
+
+  // Post-processing bloom for neon effect
+  composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  const bloom = new UnrealBloomPass(
+    new THREE.Vector2(window.innerWidth, window.innerHeight),
+    0.6, 0.5, 0.3
+  );
+  composer.addPass(bloom);
+
+  // Particle system for spray mist
+  particleSystem = new SprayParticles(scene);
+
+  document.getElementById('canvas-wrap').style.display='block';
+  document.getElementById('hud').style.display='flex';
+  document.getElementById('info').style.display='block';
+  setupDesktopControls();
+  buildDesktopHUD();
+
+  window.addEventListener('resize', onResize);
+  renderer.setAnimationLoop(render);
+}
+
+// ─── SCENE BUILDER ───────────────────────────────────────────────────
+
+function concreteMat(color=0x2a2a2a, roughness=0.95){
+  return new THREE.MeshStandardMaterial({color, roughness, metalness:0.03});
+}
+function metalMat(color=0x1a1a2e){
+  return new THREE.MeshStandardMaterial({color, roughness:0.45, metalness:0.75});
+}
+function neonMat(color){
+  return new THREE.MeshStandardMaterial({color, emissive:new THREE.Color(color), emissiveIntensity:0.8, roughness:0.2, metalness:0.1});
+}
+
+function addGrunge(scene, mesh, count=80){
+  const box=new THREE.Box3().setFromObject(mesh);
+  const size=new THREE.Vector3(); box.getSize(size);
+  const center=new THREE.Vector3(); box.getCenter(center);
+  for(let i=0;i<count;i++){
+    const w=Math.random()*.4+.05, h=Math.random()*.06+.005;
+    const g=new THREE.PlaneGeometry(w,h);
+    const m=new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:Math.random()*.3,depthWrite:false});
+    const d=new THREE.Mesh(g,m);
+    d.position.set(
+      center.x+(Math.random()-.5)*size.x*.9,
+      center.y+(Math.random()-.5)*size.y*.9,
+      center.z+size.z*.501
+    );
+    d.rotation.z=Math.random()*Math.PI;
+    scene.add(d);
+  }
+}
+
+function buildScene(scene, key){
+  scene.fog=null;
+  while(scene.children.length) scene.remove(scene.children[0]);
+  const builders={subway,wall,overpass,rooftop,warehouse,beach};
+  (builders[key]||builders.wall)(scene);
+}
+
+function subway(scene){
+  scene.background=new THREE.Color(0x04040f);
+  scene.fog=new THREE.FogExp2(0x04040f, 0.04);
+
+  scene.add(new THREE.AmbientLight(0x0a1030,0.8));
+
+  // Flickering overhead lamp
+  const fl=new THREE.PointLight(0xffeedd,3,22);
+  fl.position.set(0,4.5,0);
+  fl.castShadow=true;
+  scene.add(fl);
+  setInterval(()=>{fl.intensity=1.5+Math.random()*2.5;},300+Math.random()*250);
+
+  // Neon strip lights
+  const neonColors=[0x00cfff,0xff0080];
+  neonColors.forEach((c,i)=>{
+    const light=new THREE.PointLight(c,.8,8);
+    light.position.set(i===0?-5:5,3.5,-2);
+    scene.add(light);
+    const strip=new THREE.Mesh(new THREE.BoxGeometry(.05,.05,3),neonMat(c));
+    strip.position.copy(light.position);
+    scene.add(strip);
+  });
+
+  // Floor with reflective tiles
+  const floor=new THREE.Mesh(new THREE.PlaneGeometry(20,20),
+    new THREE.MeshStandardMaterial({color:0x0a0a18,roughness:.2,metalness:.5}));
+  floor.rotation.x=-Math.PI/2; scene.add(floor);
+
+  // Train body — sprayable main canvas
+  const trainBody=new THREE.Mesh(new THREE.BoxGeometry(14,3.2,.18),
+    concreteMat(0x1c1c2e,.9));
+  trainBody.position.set(0,1.8,-2.5);
+  trainBody.castShadow=trainBody.receiveShadow=true;
+  trainBody.userData.sprayable=true;
+  scene.add(trainBody);
+  addGrunge(scene,trainBody,60);
+
+  // Colored top stripe
+  const stripe=new THREE.Mesh(new THREE.BoxGeometry(14,.28,.19),
+    new THREE.MeshStandardMaterial({color:0x003380,roughness:.5,emissive:new THREE.Color(0x001a60),emissiveIntensity:.3}));
+  stripe.position.set(0,3.1,-2.5);
+  scene.add(stripe);
+
+  // Windows with interior glow
+  const winMat=new THREE.MeshStandardMaterial({color:0x0a1830,roughness:.1,metalness:.1,emissive:new THREE.Color(0x0a1020),emissiveIntensity:.5});
+  for(let i=-2;i<=2;i++){
+    const win=new THREE.Mesh(new THREE.BoxGeometry(1.6,.9,.21),winMat);
+    win.position.set(i*2.6,2.2,-2.5); scene.add(win);
+    const wl=new THREE.PointLight(0x102040,.3,1.5);
+    wl.position.set(i*2.6,2.2,-2.8); scene.add(wl);
+  }
+
+  // Side walls (sprayable)
+  [-7,7].forEach(x=>{
+    const w=new THREE.Mesh(new THREE.BoxGeometry(.18,4,8),concreteMat(0x16161e,.95));
+    w.position.set(x,2,-1); w.userData.sprayable=true; scene.add(w);
+    addGrunge(scene,w,30);
+  });
+
+  // Ceiling
+  scene.add(Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(20,12),concreteMat(0x0d0d14)),
+    {rotation:{x:Math.PI/2}, position:{y:4.5}}));
+
+  // Metal pillars
+  for(let i=-6;i<=6;i+=4){
+    const p=new THREE.Mesh(new THREE.BoxGeometry(.3,4.5,.3),metalMat(0x222228));
+    p.position.set(i,2.25,1); scene.add(p);
+  }
+
+  // Overhead rail
+  scene.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(14,.1,.1),metalMat(0x444450)),
+    {position:new THREE.Vector3(0,4,1.5)}));
+
+  // Graffiti tags (pre-existing art for atmosphere)
+  addAtmosphericTag(scene,-4,1.6,-2.49,0.8,0.4,0xff0080);
+  addAtmosphericTag(scene,3,2.4,-2.49,0.6,0.3,0x00cfff);
+}
+
+function addAtmosphericTag(scene,x,y,z,w,h,color){
+  // Simple procedural existing graffiti mark
+  const mat=new THREE.MeshBasicMaterial({color,transparent:true,opacity:.4,depthWrite:false});
+  for(let i=0;i<30;i++){
+    const pw=Math.random()*w*.3+.02,ph=Math.random()*h*.3+.02;
+    const g=new THREE.PlaneGeometry(pw,ph);
+    const m=new THREE.Mesh(g,mat.clone());
+    m.material.opacity=Math.random()*.5+.1;
+    m.position.set(x+(Math.random()-.5)*w,y+(Math.random()-.5)*h,z+.001);
+    scene.add(m);
+  }
+}
+
+function wall(scene){
+  scene.background=new THREE.Color(0x0f0e0c);
+  scene.add(new THREE.AmbientLight(0xfff5e0,.5));
+  const sun=new THREE.DirectionalLight(0xfff0cc,1.3);
+  sun.position.set(5,10,5); sun.castShadow=true; scene.add(sun);
+
+  scene.add(Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(20,10),
+    new THREE.MeshStandardMaterial({color:0x0d0c0a,roughness:.98})),{rotation:{x:-Math.PI/2}}));
+
+  const wallMesh=new THREE.Mesh(new THREE.BoxGeometry(12,6,.3),concreteMat(0x1e1a17,.97));
+  wallMesh.position.set(0,3.2,-3);
+  wallMesh.userData.sprayable=true;
+  scene.add(wallMesh);
+  addGrunge(scene,wallMesh,100);
+
+  // Brick seam overlay
+  const brickMat=new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.35,depthWrite:false});
+  const BW=.5,BH=.2;
+  for(let row=0;row<30;row++){
+    const off=(row%2)*BW/2;
+    for(let col=-12;col<13;col++){
+      const bk=new THREE.Mesh(new THREE.PlaneGeometry(BW-.01,BH-.01),brickMat);
+      bk.position.set(col*BW+off,row*BH-2.9,-2.84); scene.add(bk);
+    }
+  }
+
+  // Sky dome
+  scene.background=new THREE.Color(0x87ceeb);
+
+  // Clouds
+  for(let i=0;i<6;i++){
+    const cloud=new THREE.Mesh(new THREE.SphereGeometry(Math.random()*2+1,8,6),
+      new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.6}));
+    cloud.scale.y=.4;
+    cloud.position.set((Math.random()-.5)*40,15+Math.random()*10,(Math.random()-.5)*20-10);
+    scene.add(cloud);
+  }
+
+  // Side walls
+  [-6.15,6.15].forEach(sx=>{
+    const sw=new THREE.Mesh(new THREE.BoxGeometry(.3,6,6),concreteMat(0x181614,.97));
+    sw.position.set(sx,3.2,-1); sw.userData.sprayable=true; scene.add(sw);
+  });
+}
+
+function overpass(scene){
+  scene.background=new THREE.Color(0x030312);
+  scene.fog=new THREE.FogExp2(0x030312,.05);
+  scene.add(new THREE.AmbientLight(0x0a1040,.4));
+
+  // Street lamps with god rays effect
+  [[-3,3.5,0,0xffaa44],[4,2.5,-1,0x4466ff]].forEach(([x,y,z,c])=>{
+    const light=new THREE.PointLight(c,3,12); light.position.set(x,y,z); scene.add(light);
+    const halo=new THREE.Mesh(new THREE.SphereGeometry(.15,8,8),
+      new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:.9}));
+    halo.position.set(x,y,z); scene.add(halo);
+  });
+
+  // Wet asphalt ground (reflective)
+  const ground=new THREE.Mesh(new THREE.PlaneGeometry(24,16),
+    new THREE.MeshStandardMaterial({color:0x080810,roughness:.15,metalness:.5}));
+  ground.rotation.x=-Math.PI/2; scene.add(ground);
+
+  // Puddles
+  for(let i=0;i<5;i++){
+    const puddle=new THREE.Mesh(new THREE.CircleGeometry(.5+Math.random(),32),
+      new THREE.MeshStandardMaterial({color:0x101830,roughness:.02,metalness:.95,opacity:.8,transparent:true}));
+    puddle.rotation.x=-Math.PI/2;
+    puddle.position.set((Math.random()-.5)*8,.002,(Math.random()-.5)*4+1);
+    scene.add(puddle);
+  }
+
+  // Bridge underside
+  const bridge=new THREE.Mesh(new THREE.BoxGeometry(20,.6,14),concreteMat(0x0e0e18));
+  bridge.position.set(0,5.5,-1); scene.add(bridge);
+
+  // Concrete pillars (sprayable) with staining
+  [-4,0,4].forEach(px=>{
+    const pillar=new THREE.Mesh(new THREE.BoxGeometry(.7,5.5,.7),concreteMat(0x141420,.97));
+    pillar.position.set(px,2.75,-3.5);
+    pillar.userData.sprayable=true;
+    scene.add(pillar);
+    addGrunge(scene,pillar,30);
+    addAtmosphericTag(scene,px,2,-3.49,.5,.6,0xff6b00);
+  });
+
+  // Main wall (sprayable)
+  const mainWall=new THREE.Mesh(new THREE.BoxGeometry(14,4.5,.25),concreteMat(0x131318,.97));
+  mainWall.position.set(0,2.5,-4);
+  mainWall.userData.sprayable=true;
+  scene.add(mainWall);
+  addGrunge(scene,mainWall,120);
+
+  // Drainpipe detail
+  const pipe=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,4,8),metalMat(0x222228));
+  pipe.position.set(-6.8,2,-3.9); scene.add(pipe);
+}
+
+function rooftop(scene){
+  scene.background=new THREE.Color(0x010109);
+  scene.add(new THREE.AmbientLight(0x080828,.5));
+
+  // Neon rim light
+  const rim=new THREE.HemisphereLight(0x220033,0xff4400,.7);
+  scene.add(rim);
+
+  // Purple accent lights
+  [[-5,2,-3],[5,2,-3]].forEach(([x,y,z])=>{
+    const pl=new THREE.PointLight(0x7700ff,2,15);
+    pl.position.set(x,y,z); scene.add(pl);
+  });
+
+  // Stars
+  const starPos=[];
+  for(let i=0;i<1200;i++){
+    starPos.push((Math.random()-.5)*200,10+Math.random()*50,(Math.random()-.5)*200);
+  }
+  const sg=new THREE.BufferGeometry();
+  sg.setAttribute('position',new THREE.Float32BufferAttribute(starPos,3));
+  scene.add(new THREE.Points(sg,new THREE.PointsMaterial({color:0xffffff,size:.12,sizeAttenuation:true})));
+
+  // Rooftop
+  const roof=new THREE.Mesh(new THREE.PlaneGeometry(20,14),
+    new THREE.MeshStandardMaterial({color:0x0f0f16,roughness:.98}));
+  roof.rotation.x=-Math.PI/2; scene.add(roof);
+
+  // Parapet walls (sprayable)
+  [{pos:[0,.6,-5],size:[14,1.2,.25]},{pos:[0,.6,5],size:[14,1.2,.25]},
+   {pos:[-7,.6,0],size:[.25,1.2,10]},{pos:[7,.6,0],size:[.25,1.2,10]}
+  ].forEach(({pos,size})=>{
+    const w=new THREE.Mesh(new THREE.BoxGeometry(...size),concreteMat(0x1a1a22,.97));
+    w.position.set(...pos); w.userData.sprayable=true; scene.add(w);
+    addGrunge(scene,w,20);
+  });
+
+  // Water tower
+  const tank=new THREE.Mesh(new THREE.CylinderGeometry(.8,.8,1.6,12),concreteMat(0x1a100a));
+  tank.position.set(-5,.8,-3); tank.userData.sprayable=true; scene.add(tank);
+
+  // HVAC
+  const hvac=new THREE.Mesh(new THREE.BoxGeometry(2,.9,1.2),metalMat(0x1e1e1e));
+  hvac.position.set(3,.45,-2); hvac.userData.sprayable=true; scene.add(hvac);
+
+  // City skyline
+  buildCitySkyline(scene);
+}
+
+function buildCitySkyline(scene){
+  const mat=new THREE.MeshBasicMaterial({color:0x060610});
+  const buildings=[
+    [-14,4,-15,4,8],[-10,6,-15,3,12],[-6,3.5,-15,5,7],
+    [-1,5,-15,3.5,10],[3,4,-15,4.5,8],[7,7,-15,3,14],
+    [11,3,-15,4,6],[14,5.5,-15,3.5,11],
+  ];
+  buildings.forEach(([x,h,z,w])=>{
+    const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,.5),mat);
+    b.position.set(x,h/2-.5,z); scene.add(b);
+    for(let r=0;r<Math.floor(h/.7);r++){
+      for(let c=0;c<Math.floor(w/.5);c++){
+        if(Math.random()>.6){
+          const wm=new THREE.Mesh(new THREE.PlaneGeometry(.12,.18),
+            new THREE.MeshBasicMaterial({
+              color:new THREE.Color(0.8+Math.random()*.2,0.7,0.1+Math.random()*.3),
+              transparent:true,opacity:.8
+            }));
+          wm.position.set(x-w/2+c*.5+.25,r*.7-h/2+.5,z+.26);
+          scene.add(wm);
+        }
+      }
+    }
+  });
+}
+
+function warehouse(scene){
+  scene.background=new THREE.Color(0x08080a);
+  scene.fog=new THREE.FogExp2(0x08080a,.035);
+  scene.add(new THREE.AmbientLight(0xffeedd,.25));
+
+  [[-4,4.8],[0,4.8],[4,4.8]].forEach(([x,y])=>{
+    const light=new THREE.PointLight(0xfff0cc,2.5,10);
+    light.position.set(x,y,0); scene.add(light);
+    const bulb=new THREE.Mesh(new THREE.SphereGeometry(.1),
+      new THREE.MeshBasicMaterial({color:0xffffcc}));
+    bulb.position.set(x,y,0); scene.add(bulb);
+    const cord=new THREE.Mesh(new THREE.CylinderGeometry(.01,.01,1.5),metalMat(0x333));
+    cord.position.set(x,y+.8,0); scene.add(cord);
+  });
+
+  const wallMesh=new THREE.Mesh(new THREE.BoxGeometry(16,6,.2),metalMat(0x0f0f0d));
+  wallMesh.position.set(0,3,-4); wallMesh.userData.sprayable=true; scene.add(wallMesh);
+  addGrunge(scene,wallMesh,150);
+
+  // Corrugated ridges
+  const ridgeMat=new THREE.MeshStandardMaterial({color:0x0d0d0b,roughness:.5,metalness:.6});
+  for(let i=-8;i<=8;i++){
+    const ridge=new THREE.Mesh(new THREE.BoxGeometry(.03,6,.22),ridgeMat);
+    ridge.position.set(i*.35,3,-4); scene.add(ridge);
+  }
+
+  // Side walls
+  [-8.1,8.1].forEach(sx=>{
+    const sw=new THREE.Mesh(new THREE.BoxGeometry(.2,6,8),metalMat(0x0d0d0b));
+    sw.position.set(sx,3,-1); sw.userData.sprayable=true; scene.add(sw);
+  });
+
+  scene.add(Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(20,12),concreteMat(0x0c0c0a)),
+    {rotation:{x:-Math.PI/2}}));
+  scene.add(Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(20,12),metalMat(0x090908)),
+    {rotation:{x:Math.PI/2},position:{x:0,y:6.1,z:0}}));
+
+  // Props
+  const pallet=new THREE.Mesh(new THREE.BoxGeometry(1.2,.15,.9),concreteMat(0x3a2a10));
+  pallet.position.set(5,.075,1); scene.add(pallet);
+  const drum=new THREE.Mesh(new THREE.CylinderGeometry(.25,.25,.7,10),metalMat(0x1a1a18));
+  drum.position.set(5.3,.35,.8); scene.add(drum);
+}
+
+function beach(scene){
+  scene.background=new THREE.Color(0x00080f);
+  scene.add(new THREE.HemisphereLight(0x001428,0xc8a96e,.8));
+  const moon=new THREE.DirectionalLight(0x8899bb,.9);
+  moon.position.set(-5,10,5); moon.castShadow=true; scene.add(moon);
+
+  const moonMesh=new THREE.Mesh(new THREE.SphereGeometry(.5,16,16),
+    new THREE.MeshBasicMaterial({color:0xfff5e0}));
+  moonMesh.position.set(-12,9,-20); scene.add(moonMesh);
+  // Moon glow
+  const moonGlow=new THREE.PointLight(0x8899bb,.5,40);
+  moonGlow.position.set(-12,9,-20); scene.add(moonGlow);
+
+  const ocean=new THREE.Mesh(new THREE.PlaneGeometry(50,20),
+    new THREE.MeshStandardMaterial({color:0x001e3c,roughness:.05,metalness:.4}));
+  ocean.rotation.x=-Math.PI/2; ocean.position.set(0,-.05,-12); scene.add(ocean);
+
+  const sand=new THREE.Mesh(new THREE.PlaneGeometry(30,12),
+    new THREE.MeshStandardMaterial({color:0xc8a96e,roughness:.99}));
+  sand.rotation.x=-Math.PI/2; scene.add(sand);
+
+  const mainWall=new THREE.Mesh(new THREE.BoxGeometry(14,4,.4),concreteMat(0x1a1816,.97));
+  mainWall.position.set(0,2,-4); mainWall.userData.sprayable=true; scene.add(mainWall);
+  addGrunge(scene,mainWall,100);
+
+  [-7.1,-3.5,0,3.5,7.1].forEach(px=>{
+    const p=new THREE.Mesh(new THREE.BoxGeometry(.25,4.2,.5),concreteMat(0x151412));
+    p.position.set(px,2.1,-4); scene.add(p);
+  });
+
+  // Stars
+  const sp=[];
+  for(let i=0;i<600;i++) sp.push((Math.random()-.5)*100,5+Math.random()*20,-10-Math.random()*30);
+  const sg=new THREE.BufferGeometry();
+  sg.setAttribute('position',new THREE.Float32BufferAttribute(sp,3));
+  scene.add(new THREE.Points(sg,new THREE.PointsMaterial({color:0xffffff,size:.09})));
+
+  // Animated wave lines
+  for(let i=0;i<5;i++){
+    const wave=new THREE.Mesh(new THREE.PlaneGeometry(20,.2),
+      new THREE.MeshBasicMaterial({color:0x224488,transparent:true,opacity:.12-i*.02}));
+    wave.rotation.x=-Math.PI/2;
+    wave.position.set(0,.003,-8-i*1.3);
+    wave.userData.isWave=true;
+    wave.userData.waveOffset=i*.5;
+    scene.add(wave);
+  }
+}
+
+// ─── SPRAY PARTICLE SYSTEM ───────────────────────────────────────────
+class SprayParticles {
+  constructor(scene){
+    this.scene=scene;
+    this.particles=[];
+    this.maxParticles=200;
+  }
+  emit(pos, normal, color){
+    if(this.particles.length>this.maxParticles) return;
+    const count=Math.floor(Math.random()*6)+4;
+    for(let i=0;i<count;i++){
+      const geo=new THREE.SphereGeometry(.003+Math.random()*.006,4,4);
+      const mat=new THREE.MeshBasicMaterial({color:new THREE.Color(color),transparent:true,opacity:.9,depthWrite:false});
+      const m=new THREE.Mesh(geo,mat);
+      m.position.copy(pos);
+      const vel=new THREE.Vector3(
+        (Math.random()-.5)*.04,
+        Math.random()*.03,
+        (Math.random()-.5)*.04
+      ).addScaledVector(normal,.02);
+      m.userData={vel, life:1, maxLife:1};
+      this.scene.add(m);
+      this.particles.push(m);
+    }
+  }
+  update(dt){
+    for(let i=this.particles.length-1;i>=0;i--){
+      const p=this.particles[i];
+      p.userData.life-=dt*2;
+      p.userData.vel.y-=.5*dt;
+      p.position.addScaledVector(p.userData.vel,dt);
+      p.material.opacity=p.userData.life*.9;
+      if(p.userData.life<=0){
+        this.scene.remove(p);
+        p.geometry.dispose(); p.material.dispose();
+        this.particles.splice(i,1);
+      }
+    }
+  }
+}
+
+// ─── SPRAY SYSTEM ────────────────────────────────────────────────────
+class SpraySystem {
+  constructor(scene, renderer){
+    this.scene=scene; this.renderer=renderer;
+    this.palette=PALETTE;
+    this.colorIdx=0;
+    this.color=new THREE.Color(PALETTE[0]);
+    this.tool='spray';
+    this.size=.08;
+    this.opacity=.88;
+    this.surfaces=[];
+    this.decals=[];
+    this.undoStack=[];
+    this.drips=[];
+    this._currentStroke=null;
+    this._lastScan=Date.now();
+    this._refreshSurfaces();
+  }
+
+  _refreshSurfaces(){
+    this.surfaces=[];
+    this.scene.traverse(obj=>{
+      if(obj.isMesh&&obj.userData.sprayable) this.surfaces.push(obj);
+    });
+  }
+
+  setColor(hex){ this.color=new THREE.Color(hex); }
+  cycleColor(dir){
+    this.colorIdx=(this.colorIdx+dir+PALETTE.length)%PALETTE.length;
+    this.color=new THREE.Color(PALETTE[this.colorIdx]);
+  }
+  setTool(t){ this.tool=t; }
+  adjustSize(delta){ this.size=THREE.MathUtils.clamp(this.size+delta,.015,.45); }
+
+  sprayAt(point, normal, target, particles){
+    if(!this._currentStroke) this._currentStroke=[];
+    if(this.tool==='eraser'){ this._erase(point); return; }
+
+    const count=this.tool==='fat'?1:this._particleCount();
+    for(let i=0;i<count;i++){
+      const d=this._makeDecal(point,normal,target);
+      if(d){ this.scene.add(d); this.decals.push(d); this._currentStroke.push(d); }
+    }
+
+    // Spray mist particles
+    if(particles&&Math.random()<.3) particles.emit(point,normal,this.color.getHexString());
+
+    if(this.tool==='drip'&&Math.random()<.25) this._startDrip(point,normal);
+  }
+
+  endStroke(){
+    if(this._currentStroke&&this._currentStroke.length>0){
+      this.undoStack.push(this._currentStroke);
+      if(this.undoStack.length>40){
+        const old=this.undoStack.shift();
+        old.forEach(d=>{this.scene.remove(d);d.geometry.dispose();d.material.dispose();});
+      }
+    }
+    this._currentStroke=null;
+  }
+
+  undo(){
+    if(!this.undoStack.length) return;
+    const stroke=this.undoStack.pop();
+    stroke.forEach(d=>{
+      this.scene.remove(d);
+      d.geometry.dispose(); d.material.dispose();
+      const idx=this.decals.indexOf(d);
+      if(idx>-1) this.decals.splice(idx,1);
+    });
+  }
+
+  clear(){
+    this.decals.forEach(d=>{this.scene.remove(d);d.geometry.dispose();d.material.dispose();});
+    this.decals=[]; this.undoStack=[]; this._currentStroke=null;
+    this.drips.forEach(dr=>{this.scene.remove(dr.mesh);dr.mesh.geometry.dispose();dr.mesh.material.dispose();});
+    this.drips=[];
+  }
+
+  update(dt){
+    for(let i=this.drips.length-1;i>=0;i--){
+      const dr=this.drips[i];
+      dr.life-=dt;
+      dr.vel.y-=1.2*dt;
+      dr.mesh.position.addScaledVector(dr.vel,dt);
+      dr.mesh.scale.y+=dt*.8;
+      dr.mesh.material.opacity=Math.max(0,dr.life/dr.maxLife*.9);
+      if(dr.life<=0){
+        this.scene.remove(dr.mesh);
+        dr.mesh.geometry.dispose(); dr.mesh.material.dispose();
+        this.drips.splice(i,1);
+      }
+    }
+    if(Date.now()-this._lastScan>2000){
+      this._refreshSurfaces(); this._lastScan=Date.now();
+    }
+  }
+
+  _particleCount(){
+    switch(this.tool){
+      case'spray': return Math.floor(this.size*130+10);
+      case'fat':   return 1;
+      case'drip':  return Math.floor(this.size*90+6);
+      case'outline': return 4;
+      default: return 8;
+    }
+  }
+
+  _makeDecal(point, normal, target){
+    const p=point.clone().addScaledVector(normal,.006);
+    let geo;
+
+    if(this.tool==='fat'){
+      const s=this.size*(1.5+Math.random()*.5);
+      geo=new THREE.PlaneGeometry(s,s);
+    } else if(this.tool==='outline'){
+      const s=this.size*.07;
+      geo=new THREE.CircleGeometry(s,6);
+    } else {
+      const dist=Math.pow(Math.random(),.5)*this.size;
+      const angle=Math.random()*Math.PI*2;
+      const right=new THREE.Vector3().crossVectors(normal,new THREE.Vector3(0,1,0)).normalize();
+      const up=new THREE.Vector3().crossVectors(right,normal).normalize();
+      p.addScaledVector(right,Math.cos(angle)*dist);
+      p.addScaledVector(up,Math.sin(angle)*dist);
+      const ps=this.size*(.009+Math.random()*.02);
+      geo=new THREE.CircleGeometry(ps,5);
+    }
+
+    const alpha=this.tool==='fat'
+      ?this.opacity*(.5+Math.random()*.3)
+      :this.opacity*(.35+Math.random()*.6);
+
+    const mat=new THREE.MeshBasicMaterial({
+      color:this.color.clone(),transparent:true,opacity:alpha,
+      depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,
+    });
+
+    const mesh=new THREE.Mesh(geo,mat);
+    mesh.position.copy(p);
+    const q=new THREE.Quaternion();
+    q.setFromUnitVectors(new THREE.Vector3(0,0,1),normal);
+    mesh.quaternion.copy(q);
+    const spin=new THREE.Quaternion();
+    spin.setFromAxisAngle(normal,Math.random()*Math.PI*2);
+    mesh.quaternion.premultiply(spin);
+    mesh.userData.isDecal=true;
+    return mesh;
+  }
+
+  _startDrip(point, normal){
+    const s=this.size*.045;
+    const geo=new THREE.CylinderGeometry(s*.4,s*.15,s*3,5);
+    const mat=new THREE.MeshBasicMaterial({color:this.color.clone(),transparent:true,opacity:.88,depthWrite:false});
+    const mesh=new THREE.Mesh(geo,mat);
+    mesh.position.copy(point).addScaledVector(normal,.007);
+    mesh.lookAt(point.clone().add(new THREE.Vector3(0,-1,0)));
+    this.scene.add(mesh);
+    this.drips.push({
+      mesh,
+      vel:new THREE.Vector3((Math.random()-.5)*.02,-0.05-Math.random()*.1,(Math.random()-.5)*.02),
+      life:1.5+Math.random()*2,maxLife:3.5
+    });
+  }
+
+  _erase(point){
+    const radius=this.size*1.5;
+    for(let i=this.decals.length-1;i>=0;i--){
+      const d=this.decals[i];
+      if(d.position.distanceTo(point)<radius){
+        this.scene.remove(d); d.geometry.dispose(); d.material.dispose();
+        this.decals.splice(i,1);
+      }
+    }
+  }
+}
+
+// ─── AMBIENT AUDIO ───────────────────────────────────────────────────
+class AmbientAudio {
+  constructor(){ this.ctx=null; this.gain=null; this.nodes=[]; this.running=false; }
+
+  start(scene='subway'){
+    if(this.running) return;
+    try{
+      this.ctx=new(window.AudioContext||window.webkitAudioContext)();
+      this.gain=this.ctx.createGain();
+      this.gain.gain.value=0;
+      this.gain.connect(this.ctx.destination);
+      this._buildAtmosphere(scene);
+      this.gain.gain.linearRampToValueAtTime(.09,this.ctx.currentTime+3);
+      this.running=true;
+    }catch(e){console.warn('Audio init failed',e);}
+  }
+
+  stop(){
+    if(!this.ctx) return;
+    this.gain.gain.linearRampToValueAtTime(0,this.ctx.currentTime+1.5);
+    setTimeout(()=>{this.ctx.close();this.running=false;},2000);
+  }
+
+  _buildAtmosphere(scene){
+    this._drone(55,.3); this._drone(110,.15); this._airHiss(.04);
+    if(scene==='subway'){ this._drone(28,.5); this._rhythmicClick(); }
+    else if(scene==='rooftop'||scene==='overpass') this._wind(.05);
+    else if(scene==='beach') this._ocean(.1);
+  }
+
+  _drone(freq,vol){
+    const osc=this.ctx.createOscillator(); const g=this.ctx.createGain();
+    osc.type='sine'; osc.frequency.value=freq;
+    osc.detune.setValueAtTime(0,this.ctx.currentTime);
+    osc.detune.linearRampToValueAtTime(8,this.ctx.currentTime+12);
+    osc.detune.linearRampToValueAtTime(-8,this.ctx.currentTime+24);
+    g.gain.value=vol*.12; osc.connect(g); g.connect(this.gain); osc.start();
+    this.nodes.push(osc,g);
+  }
+
+  _airHiss(vol){
+    const bufLen=this.ctx.sampleRate*2;
+    const buf=this.ctx.createBuffer(1,bufLen,this.ctx.sampleRate);
+    const data=buf.getChannelData(0);
+    for(let i=0;i<bufLen;i++) data[i]=(Math.random()*2-1)*.3;
+    const src=this.ctx.createBufferSource(); src.buffer=buf; src.loop=true;
+    const hp=this.ctx.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=4000; hp.Q.value=.5;
+    const g=this.ctx.createGain(); g.gain.value=vol;
+    src.connect(hp); hp.connect(g); g.connect(this.gain); src.start();
+    this.nodes.push(src,hp,g);
+  }
+
+  _wind(vol){
+    const bufLen=this.ctx.sampleRate*4;
+    const buf=this.ctx.createBuffer(1,bufLen,this.ctx.sampleRate);
+    const d=buf.getChannelData(0);
+    for(let i=0;i<bufLen;i++) d[i]=Math.random()*2-1;
+    const src=this.ctx.createBufferSource(); src.buffer=buf; src.loop=true;
+    const bp=this.ctx.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=600; bp.Q.value=.3;
+    const lfo=this.ctx.createOscillator(); const lfoG=this.ctx.createGain();
+    lfo.frequency.value=.08; lfoG.gain.value=vol*.5;
+    const g=this.ctx.createGain(); g.gain.value=vol;
+    lfo.connect(lfoG); lfoG.connect(g.gain);
+    src.connect(bp); bp.connect(g); g.connect(this.gain); src.start(); lfo.start();
+    this.nodes.push(src,bp,lfo,lfoG,g);
+  }
+
+  _ocean(vol){
+    const bufLen=this.ctx.sampleRate*4;
+    const buf=this.ctx.createBuffer(1,bufLen,this.ctx.sampleRate);
+    const d=buf.getChannelData(0);
+    for(let i=0;i<bufLen;i++) d[i]=Math.random()*2-1;
+    const src=this.ctx.createBufferSource(); src.buffer=buf; src.loop=true;
+    const lp=this.ctx.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=900; lp.Q.value=1.5;
+    const lfo=this.ctx.createOscillator(); const lfoG=this.ctx.createGain();
+    lfo.frequency.value=.12; lfoG.gain.value=vol*.7;
+    const g=this.ctx.createGain(); g.gain.value=vol;
+    lfo.connect(lfoG); lfoG.connect(g.gain);
+    src.connect(lp); lp.connect(g); g.connect(this.gain); src.start(); lfo.start();
+    this.nodes.push(src,lp,lfo,lfoG,g);
+  }
+
+  _rhythmicClick(){
+    const play=()=>{
+      if(!this.running) return;
+      const buf=this.ctx.createBuffer(1,256,this.ctx.sampleRate);
+      const d=buf.getChannelData(0);
+      for(let i=0;i<256;i++) d[i]=(Math.random()*2-1)*Math.exp(-i/20);
+      const src=this.ctx.createBufferSource(); src.buffer=buf;
+      const g=this.ctx.createGain(); g.gain.value=.03;
+      const hp=this.ctx.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=3000;
+      src.connect(hp); hp.connect(g); g.connect(this.gain); src.start();
+      setTimeout(play,1600+Math.random()*800);
+    };
+    setTimeout(play,2000);
+  }
+}
+
+// ─── VR MENU (in-world) ─────────────────────────────────────────────
+class VRMenu {
+  constructor(scene, spraySystem){
+    this.scene=scene; this.spray=spraySystem;
+    this.root=new THREE.Group(); this.visible=false;
+    this._build(); scene.add(this.root); this.root.visible=false;
+    this._buildColorIndicator();
+  }
+
+  _build(){
+    // Glassy panel
+    const panelGeo=new THREE.PlaneGeometry(.32,.36);
+    const panelMat=new THREE.MeshBasicMaterial({color:0x080818,transparent:true,opacity:.9,side:THREE.DoubleSide});
+    this.root.add(new THREE.Mesh(panelGeo,panelMat));
+
+    // Neon border
+    const edges=new THREE.EdgesGeometry(panelGeo);
+    const border=new THREE.LineSegments(edges,new THREE.LineBasicMaterial({color:0xff6b00,opacity:.8,transparent:true}));
+    this.root.add(border);
+
+    this._addLabel('SPRAYZ VR',0,.15,.011,0xff6b00);
+
+    // Color swatches
+    const cols=4,rows=4,sw=.058,sh=.058,gap=.009;
+    const startX=-((cols-1)*(sw+gap))/2, startY=.07;
+    PALETTE.forEach((c,i)=>{
+      if(i>=cols*rows) return;
+      const col=i%cols, row=Math.floor(i/cols);
+      const x=startX+col*(sw+gap), y=startY-row*(sh+gap);
+      const geo=new THREE.PlaneGeometry(sw,sh);
+      const mat=new THREE.MeshBasicMaterial({color:new THREE.Color(c),side:THREE.DoubleSide});
+      const swatch=new THREE.Mesh(geo,mat);
+      swatch.position.set(x,y,.001);
+      swatch.userData.colorValue=c; swatch.userData.isMenuSwatch=true;
+      this.root.add(swatch);
+    });
+
+    // Tool buttons
+    const toolY=-.12;
+    TOOLS_LIST.forEach((t,i)=>{
+      const x=-.12+i*.06;
+      const geo=new THREE.PlaneGeometry(.05,.03);
+      const mat=new THREE.MeshBasicMaterial({color:0x1a1a2a,side:THREE.DoubleSide});
+      const btn=new THREE.Mesh(geo,mat);
+      btn.position.set(x,toolY,.001);
+      btn.userData.toolId=t.id; btn.userData.isMenuTool=true;
+      this.root.add(btn);
+      this._addLabel(t.id.toUpperCase(),x,toolY,.0045,0xaaaaaa);
+    });
+
+    // Size ring
+    this.sizeRing=new THREE.Mesh(
+      new THREE.RingGeometry(.012,.016,24),
+      new THREE.MeshBasicMaterial({color:0xff6b00,side:THREE.DoubleSide})
+    );
+    this.sizeRing.position.set(.13,-.155,.001);
+    this.root.add(this.sizeRing);
+
+    // Hand indicator text
+    this._addLabel('✋ MENU',0,-.165,.007,0x556677);
+  }
+
+  _addLabel(text,x,y,size,color,parent){
+    const canvas=document.createElement('canvas');
+    canvas.width=256; canvas.height=64;
+    const ctx=canvas.getContext('2d');
+    ctx.clearRect(0,0,256,64);
+    ctx.fillStyle='#'+new THREE.Color(color).getHexString();
+    ctx.font='bold 26px monospace';
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText(text,128,32);
+    const tex=new THREE.CanvasTexture(canvas);
+    const mesh=new THREE.Mesh(
+      new THREE.PlaneGeometry(size*text.length*9,size*14),
+      new THREE.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,side:THREE.DoubleSide})
+    );
+    mesh.position.set(x,y,.002);
+    (parent||this.root).add(mesh);
+  }
+
+  _buildColorIndicator(){
+    this.colorOrb=new THREE.Mesh(
+      new THREE.SphereGeometry(.03,12,8),
+      new THREE.MeshBasicMaterial({color:0xff6b00,transparent:true,opacity:0})
+    );
+    this.colorOrb.position.set(0,1.4,-.4);
+    this.scene.add(this.colorOrb);
+    this._orbFade=0;
+  }
+
+  flashColorIndicator(){
+    this.colorOrb.material.color.copy(this.spray.color);
+    this.colorOrb.material.opacity=1; this._orbFade=1;
+  }
+  toggle(){ this.visible=!this.visible; this.root.visible=this.visible; }
+
+  update(controllers, frame, hands){
+    // Attach to left controller or left hand
+    const leftSrc=controllers[1]||hands[1];
+    if(leftSrc){
+      const pos=new THREE.Vector3(); const quat=new THREE.Quaternion();
+      leftSrc.getWorldPosition(pos); leftSrc.getWorldQuaternion(quat);
+      const offset=new THREE.Vector3(0,.1,-.14).applyQuaternion(quat);
+      this.root.position.copy(pos).add(offset);
+      this.root.quaternion.copy(quat);
+
+      const src=frame?.session?.inputSources[1];
+      if(src?.gamepad){
+        const btn=src.gamepad.buttons[3];
+        if(btn&&btn.pressed&&!this._thumbPrev) this.toggle();
+        this._thumbPrev=btn?.pressed||false;
+      }
+      if(this.visible&&controllers[0]) this._rayTestMenu(controllers[0],frame);
+    }
+
+    if(this.sizeRing){
+      const s=this.spray.size/.08;
+      this.sizeRing.scale.setScalar(THREE.MathUtils.clamp(s,.4,3.5));
+    }
+    if(this._orbFade>0){
+      this._orbFade-=.02;
+      this.colorOrb.material.opacity=Math.max(0,this._orbFade);
+    }
+  }
+
+  _rayTestMenu(ctrl, frame){
+    const origin=new THREE.Vector3(); const dir=new THREE.Vector3();
+    ctrl.getWorldPosition(origin); ctrl.getWorldDirection(dir); dir.negate();
+    const ray=new THREE.Raycaster(origin,dir,0,2);
+    const targets=this.root.children.filter(c=>c.isMesh&&(c.userData.isMenuSwatch||c.userData.isMenuTool));
+    const hits=ray.intersectObjects(targets,false);
+    if(hits.length>0){
+      const obj=hits[0].object;
+      const src=frame?.session?.inputSources[0];
+      if(src?.gamepad){
+        const trigger=src.gamepad.buttons[0];
+        if(trigger?.pressed&&!this._trigPrev){
+          if(obj.userData.colorValue) this.spray.setColor(obj.userData.colorValue);
+          if(obj.userData.toolId) this.spray.setTool(obj.userData.toolId);
+        }
+        this._trigPrev=trigger?.pressed||false;
+      }
+    }
+  }
+}
+
+// ─── HAND TRACKING ───────────────────────────────────────────────────
+// Track index finger tip for spray in hand-tracking mode
+const INDEX_TIP = 9; // XRHand joint index for index finger tip
+
+function getHandIndexTip(hand){
+  if(!hand) return null;
+  const joint=hand.joints?.['index-finger-tip'];
+  return joint||null;
+}
+
+function getThumbTip(hand){
+  return hand?.joints?.['thumb-tip']||null;
+}
+
+function isPinching(hand){
+  const indexTip=getHandIndexTip(hand);
+  const thumbTip=getThumbTip(hand);
+  if(!indexTip||!thumbTip) return false;
+  const dist=indexTip.position.distanceTo(thumbTip.position);
+  return dist<0.025; // 2.5cm threshold
+}
+
+// ─── WebXR SETUP ─────────────────────────────────────────────────────
+let vrMenu;
+
+async function startVR(){
+  const statusEl=document.getElementById('status');
+  const vrBtn=document.getElementById('vr-btn');
+
+  if(!navigator.xr){
+    statusEl.textContent='❌ WebXR bu tarayıcıda yok. Quest tarayıcısını kullan.';
+    return;
+  }
+  if(location.protocol!=='https:'&&location.hostname!=='localhost'){
+    statusEl.textContent='❌ VR için HTTPS gerekli. Dosyayı bir HTTPS sunucusundan aç.';
+    return;
+  }
+
+  vrBtn.disabled=true;
+  statusEl.textContent='⏳ VR oturumu başlatılıyor…';
+
+  try{
+    const supported=await navigator.xr.isSessionSupported('immersive-vr');
+    if(!supported){
+      statusEl.textContent='❌ VR desteklenmiyor. Quest Browser kullan.';
+      vrBtn.disabled=false;
+      return;
+    }
+
+    if(!renderer) init(currentScene);
+
+    let session;
+    try{
+      // Try with local-floor required (best experience)
+      session=await navigator.xr.requestSession('immersive-vr',{
+        requiredFeatures:['local-floor'],
+        optionalFeatures:['hand-tracking','bounded-floor']
+      });
+    }catch(err1){
+      console.warn('local-floor required failed, retrying with minimal features',err1);
+      try{
+        // Fallback: no required features at all
+        session=await navigator.xr.requestSession('immersive-vr',{
+          optionalFeatures:['local-floor','hand-tracking','bounded-floor']
+        });
+      }catch(err2){
+        console.error('VR session request failed completely',err2);
+        statusEl.textContent='❌ VR oturumu açılamadı: '+(err2.message||err2.name||'bilinmeyen hata');
+        vrBtn.disabled=false;
+        return;
+      }
+    }
+
+    ambientAudio.start(currentScene);
+    await renderer.xr.setSession(session);
+    isVR=true;
+    document.getElementById('overlay').style.display='none';
+
+    vrMenu=new VRMenu(scene, spraySystem);
+    setupControllers();
+    setupHandTracking();
+
+    session.addEventListener('end',()=>{
+      isVR=false;
+      document.getElementById('overlay').style.display='flex';
+      vrBtn.disabled=false;
+      statusEl.textContent='✅ VR oturumu sona erdi.';
+      ambientAudio.stop();
+    });
+  }catch(fatalErr){
+    console.error('startVR fatal error',fatalErr);
+    statusEl.textContent='❌ Hata: '+(fatalErr.message||fatalErr.name||'beklenmeyen sorun');
+    vrBtn.disabled=false;
+  }
+}
+
+function setupControllers(){
+  const modelFactory=new XRControllerModelFactory();
+  for(let i=0;i<2;i++){
+    const ctrl=renderer.xr.getController(i);
+    ctrl.userData.index=i;
+    scene.add(ctrl); controllers.push(ctrl);
+
+    // Neon ray
+    const ray=new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0),new THREE.Vector3(0,0,-1)]),
+      new THREE.LineBasicMaterial({color:i===0?0xff6b00:0x00cfff,opacity:.5,transparent:true})
+    );
+    ray.scale.z=.5; ctrl.add(ray);
+
+    // Neon nozzle indicator
+    const nozzleGeo=new THREE.ConeGeometry(.012,.04,8);
+    const nozzle=new THREE.Mesh(nozzleGeo,
+      new THREE.MeshBasicMaterial({color:i===0?0xff6b00:0x00cfff}));
+    nozzle.rotation.x=Math.PI/2;
+    nozzle.position.set(0,0,-.06);
+    ctrl.add(nozzle);
+    ctrl.userData.nozzle=nozzle;
+
+    // Spray color preview sphere on nozzle tip
+    const preview=new THREE.Mesh(
+      new THREE.SphereGeometry(.008,8,8),
+      new THREE.MeshBasicMaterial({color:0xff6b00})
+    );
+    preview.position.set(0,0,-.085);
+    ctrl.add(preview);
+    ctrl.userData.colorPreview=preview;
+
+    ctrl.addEventListener('selectstart',()=>onTriggerDown(i));
+    ctrl.addEventListener('selectend',()=>onTriggerUp(i));
+    ctrl.addEventListener('squeezestart',()=>onGripDown(i));
+    ctrl.addEventListener('squeezeend',()=>onGripUp(i));
+
+    const grip=renderer.xr.getControllerGrip(i);
+    grip.add(modelFactory.createControllerModel(grip));
+    scene.add(grip); controllerGrips.push(grip);
+  }
+}
+
+function setupHandTracking(){
+  const handFactory=new XRHandModelFactory();
+  for(let i=0;i<2;i++){
+    const hand=renderer.xr.getHand(i);
+    hand.userData.index=i;
+    const model=handFactory.createHandModel(hand,'mesh');
+    hand.add(model);
+    scene.add(hand);
+    hands.push(hand);
+    hand.userData.wasPinching=false;
+  }
+}
+
+function onTriggerDown(i){ ctrlState[i].spraying=true; controllers[i]?.getWorldPosition(ctrlState[i].prevPos); }
+function onTriggerUp(i){ ctrlState[i].spraying=false; spraySystem.endStroke(); }
+function onGripDown(i){
+  ctrlState[i].gripPressed=true;
+  spraySystem.cycleColor(i===0?1:-1);
+  vrMenu?.flashColorIndicator();
+  // Update nozzle color
+  if(controllers[i]?.userData?.colorPreview){
+    controllers[i].userData.colorPreview.material.color.copy(spraySystem.color);
+  }
+}
+function onGripUp(i){ ctrlState[i].gripPressed=false; }
+
+// ─── RENDER LOOP ─────────────────────────────────────────────────────
+const _rayDir=new THREE.Vector3();
+const _rayOrig=new THREE.Vector3();
+const _raycaster=new THREE.Raycaster();
+let _lastTime=0;
+
+function render(timestamp, frame){
+  const dt=Math.min((_lastTime?timestamp-_lastTime:16)/1000,.05);
+  _lastTime=timestamp;
+
+  // Animate waves
+  scene.traverse(obj=>{
+    if(obj.userData.isWave){
+      obj.position.z+=Math.sin(timestamp*.001+obj.userData.waveOffset)*.0005;
+    }
+  });
+
+  if(isVR&&frame){
+    // Controller-based spray
+    for(let i=0;i<controllers.length;i++){
+      const ctrl=controllers[i];
+      const state=ctrlState[i];
+      if(!state.spraying) continue;
+
+      ctrl.getWorldPosition(_rayOrig);
+      ctrl.getWorldDirection(_rayDir);
+      _rayDir.negate();
+      _raycaster.set(_rayOrig,_rayDir);
+      _raycaster.far=8;
+
+      const hits=_raycaster.intersectObjects(spraySystem.surfaces,false);
+      if(hits.length>0){
+        const hit=hits[0];
+        spraySystem.sprayAt(hit.point,hit.face.normal,hit.object,particleSystem);
+      }
+
+      // Thumbstick Y → brush size
+      const inputSource=frame.session.inputSources[i];
+      if(inputSource?.gamepad){
+        const axes=inputSource.gamepad.axes;
+        if(axes.length>=4){
+          const dy=-axes[3];
+          if(Math.abs(dy)>.3) spraySystem.adjustSize(dy*.003);
+        }
+      }
+    }
+
+    // HAND TRACKING spray — index finger pinch to spray
+    for(let i=0;i<hands.length;i++){
+      const hand=hands[i];
+      if(!hand||!hand.joints) continue;
+
+      const pinching=isPinching(hand);
+      if(pinching&&i===0){ // Right hand sprays
+        const indexTip=getHandIndexTip(hand);
+        if(indexTip){
+          const tipPos=new THREE.Vector3();
+          indexTip.getWorldPosition(tipPos);
+
+          // Spray in the direction finger points (approx downward-forward)
+          _raycaster.set(tipPos,new THREE.Vector3(0,0,-1));
+          _raycaster.far=5;
+          const hits=_raycaster.intersectObjects(spraySystem.surfaces,false);
+          if(hits.length>0){
+            const hit=hits[0];
+            spraySystem.sprayAt(hit.point,hit.face.normal,hit.object,particleSystem);
+          }
+        }
+      }
+      if(!pinching&&hand.userData.wasPinching&&i===0){
+        spraySystem.endStroke();
+      }
+      hand.userData.wasPinching=pinching;
+    }
+
+    vrMenu?.update(controllers,frame,hands);
+  }
+
+  spraySystem.update(dt);
+  particleSystem?.update(dt);
+
+  // Use composer for bloom, fallback to renderer if VR
+  if(isVR){
+    renderer.render(scene,camera);
+  } else {
+    composer.render();
+  }
+}
+
+// ─── DESKTOP CONTROLS ────────────────────────────────────────────────
+let desktopDrawing=false;
+const _mouse=new THREE.Vector2();
+const _desktopRay=new THREE.Raycaster();
+
+function setupDesktopControls(){
+  const canvas=document.getElementById('gl-canvas');
+  canvas.addEventListener('mousedown',e=>{desktopDrawing=true;desktopDraw(e);});
+  canvas.addEventListener('mousemove',e=>{if(desktopDrawing) desktopDraw(e);});
+  canvas.addEventListener('mouseup',()=>{desktopDrawing=false;spraySystem.endStroke();});
+  canvas.addEventListener('touchstart',e=>{e.preventDefault();desktopDrawing=true;desktopDraw(e.touches[0]);},{passive:false});
+  canvas.addEventListener('touchmove',e=>{e.preventDefault();if(desktopDrawing) desktopDraw(e.touches[0]);},{passive:false});
+  canvas.addEventListener('touchend',()=>{desktopDrawing=false;spraySystem.endStroke();});
+
+  window.addEventListener('keydown',e=>{
+    if((e.ctrlKey||e.metaKey)&&e.key==='z') undoLast();
+    if(e.key==='s'&&(e.ctrlKey||e.metaKey)){e.preventDefault();saveShot();}
+    if(e.key==='e') setTool('eraser');
+    if(e.key==='f') setTool('fat');
+    if(e.key==='d') setTool('drip');
+    if(e.key==='q') setTool('spray');
+    if(e.key==='l') setTool('outline');
+  });
+}
+
+function desktopDraw(e){
+  const canvas=document.getElementById('gl-canvas');
+  const rect=canvas.getBoundingClientRect();
+  _mouse.x=((e.clientX-rect.left)/rect.width)*2-1;
+  _mouse.y=-((e.clientY-rect.top)/rect.height)*2+1;
+  _desktopRay.setFromCamera(_mouse,camera);
+  const hits=_desktopRay.intersectObjects(spraySystem.surfaces,false);
+  if(hits.length>0) spraySystem.sprayAt(hits[0].point,hits[0].face.normal,hits[0].object,particleSystem);
+}
+
+function buildDesktopHUD(){
+  // Colors
+  const row=document.getElementById('color-row');
+  PALETTE.forEach((c,i)=>{
+    const d=document.createElement('div');
+    d.className='color-dot'+(i===0?' sel':'');
+    d.style.background=c;
+    d.title=c;
+    d.onclick=()=>{
+      document.querySelectorAll('.color-dot').forEach(x=>x.classList.remove('sel'));
+      d.classList.add('sel');
+      spraySystem.setColor(c);
+    };
+    row.appendChild(d);
+  });
+  // Custom color picker
+  const cp=document.createElement('input');
+  cp.type='color'; cp.value='#ff6b00';
+  cp.style.cssText='width:26px;height:26px;border-radius:50%;border:none;cursor:pointer;padding:0;background:none;';
+  cp.oninput=e=>spraySystem.setColor(e.target.value);
+  row.appendChild(cp);
+
+  // Tools
+  const toolRow=document.getElementById('tool-row');
+  TOOLS_LIST.forEach(t=>{
+    const btn=document.createElement('button');
+    btn.className='tool-btn'+(t.id==='spray'?' active':'');
+    btn.textContent=t.label;
+    btn.onclick=()=>{
+      document.querySelectorAll('.tool-btn').forEach(b=>b.classList.remove('active'));
+      btn.classList.add('active');
+      setTool(t.id);
+    };
+    toolRow.appendChild(btn);
+  });
+}
+
+function setTool(id){
+  spraySystem.setTool(id);
+  document.querySelectorAll('.tool-btn').forEach(b=>{
+    b.classList.toggle('active',b.textContent.toLowerCase().includes(id.split('-')[0])||
+      (id==='spray'&&b.textContent.includes('SPRAY'))||
+      (id==='fat'&&b.textContent.includes('KALIN'))||
+      (id==='drip'&&b.textContent.includes('DAMLAMA'))||
+      (id==='outline'&&b.textContent.includes('ÇİZGİ'))||
+      (id==='eraser'&&b.textContent.includes('SİLGİ'))
+    );
+  });
+}
+
+function onResize(){
+  if(!renderer) return;
+  camera.aspect=window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth,window.innerHeight);
+  composer?.setSize(window.innerWidth,window.innerHeight);
+}
+
+// ─── GLOBAL HELPERS ──────────────────────────────────────────────────
+function saveShot(){
+  if(!renderer) return;
+  renderer.render(scene,camera);
+  const a=document.createElement('a');
+  a.download='sprayz.png';
+  a.href=renderer.domElement.toDataURL('image/png');
+  a.click();
+}
+function backToMenu(){
+  document.getElementById('canvas-wrap').style.display='none';
+  document.getElementById('hud').style.display='none';
+  document.getElementById('info').style.display='none';
+  document.getElementById('overlay').style.display='flex';
+}
+function startDesktop(){
+  document.getElementById('overlay').style.display='none';
+  if(!renderer) init(currentScene);
+  else{ buildScene(scene,currentScene); spraySystem._refreshSurfaces(); }
+}
+
+// ─── STARTUP ─────────────────────────────────────────────────────────
+// Wire up all buttons via JS (not inline onclick, since this is a module)
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('vr-btn')?.addEventListener('click', startVR);
+  document.getElementById('desktop-btn')?.addEventListener('click', startDesktop);
+  document.getElementById('btn-undo')?.addEventListener('click', () => spraySystem?.undo());
+  document.getElementById('btn-clear')?.addEventListener('click', () => spraySystem?.clear());
+  document.getElementById('btn-save')?.addEventListener('click', saveShot);
+  document.getElementById('btn-menu')?.addEventListener('click', backToMenu);
+  document.getElementById('size-sl')?.addEventListener('input', e => spraySystem?.adjustSize((e.target.value - 5) * .001));
+
+  document.querySelectorAll('.scene-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.scene-btn').forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      currentScene = btn.dataset.scene;
+    });
+  });
+});
+
+(async function checkXR(){
+  const status=document.getElementById('status');
+  const btn=document.getElementById('vr-btn');
+  if(!navigator.xr){
+    status.textContent='⚠️ WebXR yok — "Masaüstü Dene" ile önizle';
+    return; // Don't disable: maybe Quest browser still exposes navigator.xr a moment later
+  }
+  try{
+    const ok=await navigator.xr.isSessionSupported('immersive-vr');
+    if(ok){
+      status.textContent='✅ VR hazır — "VR\'a Gir" butonuna bas';
+    } else {
+      status.textContent='⚠️ Bu cihaz/tarayıcı VR desteklemiyor olabilir — yine de dene';
+    }
+  }catch(e){
+    console.warn('isSessionSupported check failed', e);
+    status.textContent='⚠️ VR durumu kontrol edilemedi — yine de "VR\'a Gir" dene';
+  }
+  // Button stays enabled regardless — startVR() itself reports a clear error if it truly fails
+})();
+</script>
+</body>
+</html>
